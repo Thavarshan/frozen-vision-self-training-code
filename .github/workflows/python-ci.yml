@@ -1,0 +1,119 @@
+name: python-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "code/**/*.py"
+      - "code/**/*.json"
+      - "tests/**/*.py"
+      - "examples/**/*.py"
+      - "docs/training/**/*.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "requirements.txt"
+      - ".python-version"
+      - ".gitignore"
+      - "LICENSE"
+      - "CITATION.cff"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - "ACKNOWLEDGMENTS.md"
+      - "README.md"
+      - ".github/workflows/python-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "code/**/*.py"
+      - "code/**/*.json"
+      - "tests/**/*.py"
+      - "examples/**/*.py"
+      - "docs/training/**/*.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "requirements.txt"
+      - ".python-version"
+      - ".gitignore"
+      - "LICENSE"
+      - "CITATION.cff"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - "ACKNOWLEDGMENTS.md"
+      - "README.md"
+      - ".github/workflows/python-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-format:
+    name: Ruff lint, formatting, and documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install Ruff
+        run: python -m pip install --disable-pip-version-check "ruff==0.17.4"
+      - name: Check lint and formatting
+        run: |
+          ruff check code/ tests/ examples/
+          ruff format --check code/ tests/ examples/
+      - name: Check multiline Google-style docstrings
+        run: python code/check_docstrings.py code/ tests/ examples/
+      - name: Validate training guides and local links
+        run: python code/check_training_docs.py
+
+  strict-types-and-tests:
+    name: Strict types, synthetic science checks, and full test suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: uv.lock
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check "uv==0.13.7"
+      - name: Install the locked CPU-only environment
+        run: uv sync --locked --extra cpu-ci --extra dev
+      - name: Check strict types
+        run: uv run --locked mypy --strict code/ tests/ examples/
+      - name: Run all deterministic tests
+        env:
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: uv run --locked pytest -q
+      - name: Run explicit synthetic training example
+        env:
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+        run: uv run --locked python examples/synthetic_training.py
+
+  shell-helper-checks:
+    name: Shell and Lua helper checks
+    if: ${{ hashFiles('**/*.sh', '**/*.lua') != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install static checkers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck lua5.4
+      - name: Check maintained helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' path; do shellcheck "$path"; done < <(find . -type f -name '*.sh' -print0)
+          while IFS= read -r -d '' path; do luac -p "$path"; done < <(find . -type f -name '*.lua' -print0)

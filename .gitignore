@@ -1,0 +1,36 @@
+# Dataset images, feature caches, and generated run results are never part of
+# the source distribution.
+data/
+results/
+dist/open-source-release/
+.reproduction/
+
+# Model checkpoints can contain large tensors and stay outside source history.
+*.pth
+*.pt
+*.ckpt
+*.npz
+*.tar.gz
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# Virtual environment
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# macOS
+.DS_Store
+
+# LaTeX build byproducts (the source, bibliography, figures and PDFs are tracked)
+*.aux
+*.bbl
+*.blg
+*.log
+texput.log
