@@ -45,6 +45,13 @@ and model-provenance file. The cache fingerprint identifies the feature bytes
 and extraction metadata. Partition and labelled-subset hashes identify sample
 membership without placing private dataset labels in the manifest.
 
+Runs dispatched from the private research repository also record a
+`workflow_context` with the exact parent-workflow commit and implementation
+commit. The research workflow collector requires both values to match its
+checked-out revisions before it merges uploaded JSON into private results. A
+direct local run has no parent-workflow revision unless `--orchestrator-revision`
+is explicitly supplied.
+
 Missing historical identities remain unknown. A new source commit or source
 hash is not evidence that an old run used that implementation. Never edit old
 result provenance to make it appear to match a new code revision.

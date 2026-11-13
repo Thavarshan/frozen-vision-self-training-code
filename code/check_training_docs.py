@@ -27,6 +27,9 @@ EXPECTED_AUTHOR_BLOCK: str = (
     "  - given-names: Amirthalingam\n"
     "    family-names: Ramanan"
 )
+GENERATED_DIRECTORY_NAMES: frozenset[str] = frozenset(
+    {".git", ".venv", ".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__"}
+)
 
 
 def local_link_targets(document: Path, text: str) -> list[Path]:
@@ -97,6 +100,9 @@ def validate_training_docs(root: Path) -> list[str]:
         errors.append(f"expected only python-ci.yml in workflows; found {workflow_names}")
     forbidden_suffixes = {".ipynb", ".pdf", ".docx", ".pth", ".pt", ".ckpt", ".npz"}
     for path in root.rglob("*"):
+        relative_parts = path.relative_to(root).parts
+        if any(part in GENERATED_DIRECTORY_NAMES for part in relative_parts):
+            continue
         if path.is_file() and path.suffix.lower() in forbidden_suffixes:
             errors.append(f"source export contains generated or historical artifact: {path}")
     return errors

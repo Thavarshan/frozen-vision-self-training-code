@@ -44,6 +44,7 @@ class ArtifactRecord(TypedDict, total=False):
     dataset: DatasetName
     backbone: BackboneName
     labels_per_class: int
+    provenance: dict[str, object]
 
 
 def _load_artifact(path: Path, source_root: Path) -> ArtifactRecord:
@@ -130,12 +131,77 @@ def _load_artifact(path: Path, source_root: Path) -> ArtifactRecord:
     return cast(ArtifactRecord, record)
 
 
-def merge_artifacts(source: Path, project_root: Path = PROJECT_ROOT) -> int:
+def _validate_workflow_context(
+    record: ArtifactRecord,
+    expected_implementation_revision: str | None,
+    expected_parent_revision: str | None,
+) -> None:
+    """Require result provenance to match an explicitly pinned workflow run.
+
+    Args:
+        record: Artifact already checked for valid run identity and manifest hash.
+        expected_implementation_revision: Checked-out code commit, when supplied.
+        expected_parent_revision: Research workflow commit, when supplied.
+
+    Returns:
+        ``None`` when every requested revision is recorded consistently.
+
+    Raises:
+        ValueError: If a requested revision is malformed, missing, or mismatched.
+
+    Notes:
+        Local collector use stays backwards compatible when neither expected
+        revision is supplied. GitHub collection supplies both so a valid hash
+        alone cannot make an artifact from another checkout look current.
+    """
+    for label, revision in (
+        ("implementation", expected_implementation_revision),
+        ("research repository", expected_parent_revision),
+    ):
+        if revision is not None and not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ValueError(f"expected {label} revision must be a lowercase 40-character SHA")
+    if expected_implementation_revision is None and expected_parent_revision is None:
+        return
+
+    provenance = record.get("provenance")
+    if not isinstance(provenance, dict):
+        raise ValueError("result artifact has no provenance envelope")
+    manifest = provenance.get("manifest")
+    if not isinstance(manifest, dict):
+        raise ValueError("result artifact has no provenance manifest")
+    source = manifest.get("source")
+    source_revision = source.get("git_revision") if isinstance(source, dict) else None
+    if (
+        expected_implementation_revision is not None
+        and source_revision != expected_implementation_revision
+    ):
+        raise ValueError("result implementation revision differs from the pinned checkout")
+    if expected_parent_revision is not None:
+        workflow_context = manifest.get("workflow_context")
+        if not isinstance(workflow_context, dict):
+            raise ValueError("result lacks workflow revision context")
+        if workflow_context.get("parent_repository_revision") != expected_parent_revision:
+            raise ValueError("result research repository revision differs from this workflow")
+        if workflow_context.get("implementation_repository_revision") != source_revision:
+            raise ValueError("result workflow context differs from its implementation provenance")
+
+
+def merge_artifacts(
+    source: Path,
+    project_root: Path = PROJECT_ROOT,
+    *,
+    expected_implementation_revision: str | None = None,
+    expected_parent_revision: str | None = None,
+) -> int:
     """Validate an artifact tree and atomically add its new result files.
 
     Args:
         source: Directory containing uploaded result JSON files.
         project_root: Repository root receiving validated ``results/`` files.
+        expected_implementation_revision: Optional exact implementation commit
+            required by the active parent workflow.
+        expected_parent_revision: Optional exact research workflow commit
+            required by the active run.
 
     Returns:
         Count of newly copied files; exact-byte duplicates are skipped.
@@ -162,6 +228,9 @@ def merge_artifacts(source: Path, project_root: Path = PROJECT_ROOT) -> int:
     destinations: set[Path] = set()
     for path in artifacts:
         record = _load_artifact(path, source)
+        _validate_workflow_context(
+            record, expected_implementation_revision, expected_parent_revision
+        )
         dataset = record.get("dataset")
         backbone = record.get("backbone")
         budget_value = record.get("labels_per_class")
@@ -226,9 +295,26 @@ def main(argv: list[str] | None = None) -> int:
         default=PROJECT_ROOT,
         help="repository root that receives validated results/ files",
     )
+    parser.add_argument(
+        "--implementation-revision",
+        type=str,
+        default=None,
+        help="require provenance to identify this exact implementation checkout",
+    )
+    parser.add_argument(
+        "--parent-revision",
+        type=str,
+        default=None,
+        help="require provenance to identify this exact research workflow commit",
+    )
     args = parser.parse_args(argv)
     try:
-        count = merge_artifacts(args.artifact_dir, project_root=args.destination_root)
+        count = merge_artifacts(
+            args.artifact_dir,
+            project_root=args.destination_root,
+            expected_implementation_revision=args.implementation_revision,
+            expected_parent_revision=args.parent_revision,
+        )
     except (FileExistsError, OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"validated and staged {count} result files under results/")

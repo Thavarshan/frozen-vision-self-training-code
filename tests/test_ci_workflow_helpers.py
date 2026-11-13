@@ -13,6 +13,7 @@ import pytest
 CODE: Path = Path(__file__).resolve().parents[1] / "code"
 sys.path.insert(0, str(CODE))
 from audit_result_records import audit_result_tree  # noqa: E402
+from check_training_docs import validate_training_docs  # noqa: E402
 from ci_matrix import missing  # noqa: E402
 from ci_prepare_extract import validate_extraction_inputs, write_github_outputs  # noqa: E402
 from ci_validate_shards import validate_shard_files  # noqa: E402
@@ -118,3 +119,54 @@ def test_empty_result_audit_is_exploratory_only_when_opted_in(tmp_path: Path) ->
     assert summary["paired_cell_count"] == 0
     assert summary["exploratory"] is True
     assert summary["problems"]
+
+
+def test_training_docs_scan_ignores_virtual_environment_artifacts(tmp_path: Path) -> None:
+    """Ignore generated environments while still reporting source-tree binaries.
+
+    Args:
+        tmp_path: Temporary repository layout containing synthetic guide files.
+
+    Returns:
+        ``None`` after the checker skips a virtual environment and flags a
+        prohibited artifact placed in the maintained source tree.
+
+    Notes:
+        Developer and CI environments may be nested in the repository during
+        local checks; their package fixtures are not source-export contents.
+        Other generated artifacts remain prohibited outside ignored folders.
+    """
+    guide_root = tmp_path / "docs" / "training"
+    guide_root.mkdir(parents=True)
+    for guide in (
+        "installation-and-compute.md",
+        "datasets-and-partitions.md",
+        "feature-extraction.md",
+        "training-and-evaluation.md",
+        "analysis-and-provenance.md",
+        "troubleshooting.md",
+    ):
+        (guide_root / guide).write_text("Training guide.\n", encoding="utf-8")
+    (tmp_path / "CITATION.cff").write_text(
+        "authors:\n"
+        "  - family-names: Thayananthajothy\n"
+        "    given-names: Bamini\n"
+        "  - given-names: Amirthalingam\n"
+        "    family-names: Ramanan\n"
+        'license: "Apache-2.0"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "LICENSE").write_text("Version 2.0, January 2004\n", encoding="utf-8")
+    workflow_root = tmp_path / ".github" / "workflows"
+    workflow_root.mkdir(parents=True)
+    (workflow_root / "python-ci.yml").write_text("name: python-ci\n", encoding="utf-8")
+    environment_binary = tmp_path / ".venv" / "lib" / "fake.pdf"
+    environment_binary.parent.mkdir(parents=True)
+    environment_binary.touch()
+    source_binary = tmp_path / "docs" / "training" / "checkpoint.npz"
+    source_binary.touch()
+
+    errors = validate_training_docs(tmp_path)
+
+    assert len(errors) == 1
+    assert "checkpoint.npz" in errors[0]

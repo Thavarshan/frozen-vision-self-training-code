@@ -13,6 +13,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
 import run_experiment
+from ssl_lib.provenance import source_identity
 from ssl_lib.types import BackboneName, DatasetName, FeatureBatch, IntArray
 
 
@@ -105,6 +106,7 @@ def test_synthetic_experiment_records_provenance_and_resumes_safely(
             "no_val_selection": True,
         },
         tag="synthetic-smoke",
+        orchestrator_revision="a" * 40,
     )
 
     result_path = tmp_path / "results/cifar10/dinov2_vitb14/n1/synthetic-smoke_s42.json"
@@ -115,6 +117,10 @@ def test_synthetic_experiment_records_provenance_and_resumes_safely(
     assert np.isfinite(result["test_acc"])
     assert result["provenance"]["manifest"]["seed"] == 42
     assert result["provenance"]["manifest"]["labeled_indices_sha256"]
+    assert result["provenance"]["manifest"]["workflow_context"] == {
+        "parent_repository_revision": "a" * 40,
+        "implementation_repository_revision": source_identity()["git_revision"],
+    }
 
     def training_must_not_repeat(*_args: object, **_kwargs: object) -> None:
         """Fail if a matching provenance record triggers another training run.
@@ -148,7 +154,31 @@ def test_synthetic_experiment_records_provenance_and_resumes_safely(
             "no_val_selection": True,
         },
         tag="synthetic-smoke",
+        orchestrator_revision="a" * 40,
     )
+
+    with pytest.raises(ValueError, match="different provenance"):
+        run_experiment.run_cell(
+            "cifar10",
+            "dinov2_vitb14",
+            1,
+            "full",
+            [42],
+            torch.device("cpu"),
+            verbose=False,
+            extra_overrides={
+                "epochs": 1,
+                "batch_size": 4,
+                "unlabeled_batch_size": 4,
+                "min_steps_per_epoch": 1,
+                "eval_every": 1,
+                "threshold_start": 0.0,
+                "threshold_end": 0.0,
+                "no_val_selection": True,
+            },
+            tag="synthetic-smoke",
+            orchestrator_revision="c" * 40,
+        )
 
 
 def test_overrides_require_unique_tag() -> None:

@@ -337,6 +337,7 @@ def run_cell(
     extra_overrides: Mapping[str, object] | None = None,
     tag: str | None = None,
     allow_legacy_cache: bool = False,
+    orchestrator_revision: str | None = None,
 ) -> None:
     """Train requested seeds and atomically write validated result records.
 
@@ -352,6 +353,8 @@ def run_cell(
         extra_overrides: Optional typed or CLI-validated recipe adjustments.
         tag: Result tag; defaults to ``config`` for canonical runs.
         allow_legacy_cache: Explicitly permit old cache metadata formats.
+        orchestrator_revision: Optional 40-character commit of the research
+            repository that dispatched this workflow run.
 
     Returns:
         ``None`` after every non-resumed seed has been written.
@@ -373,6 +376,10 @@ def run_cell(
         raise ValueError("seeds must be a non-empty list of non-negative integers")
     if len(set(seeds)) != len(seeds):
         raise ValueError("seeds must not contain duplicates")
+    if orchestrator_revision is not None and not re.fullmatch(
+        r"[0-9a-f]{40}", orchestrator_revision
+    ):
+        raise ValueError("orchestrator revision must be a lowercase 40-character Git commit SHA")
     if config not in get_ablation_configs():
         raise ValueError(f"Unknown base config: {config}")
     if extra_overrides and tag is None:
@@ -406,6 +413,7 @@ def run_cell(
         X_lab, y_lab = X_train[lab_idx], feats["y_train"][lab_idx]
         X_unlab = X_train[unlab_idx] if cfg.get("lambda_u", 0.0) > 0 else None
 
+        source = source_identity()
         manifest: ProvenanceManifest = {
             "schema_version": 1,
             "dataset": dataset,
@@ -421,9 +429,19 @@ def run_cell(
             "test_indices_sha256": canonical_hash(test_idx.tolist()),
             "labeled_indices_sha256": canonical_hash(lab_idx.tolist()),
             "unlabeled_indices_sha256": canonical_hash(unlab_idx.tolist()),
-            "source": source_identity(),
+            "source": source,
             "environment": environment_identity(torch.__version__, np.__version__, device),
         }
+        if orchestrator_revision is not None:
+            implementation_revision = source.get("git_revision")
+            if not isinstance(implementation_revision, str):
+                raise ValueError(
+                    "workflow provenance requires a checked-out implementation revision"
+                )
+            manifest["workflow_context"] = {
+                "parent_repository_revision": orchestrator_revision,
+                "implementation_repository_revision": implementation_revision,
+            }
         if rpath.exists():
             try:
                 matching = check_resume(rpath, dict(manifest))
@@ -530,6 +548,12 @@ def main() -> None:
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--quiet", action="store_true")
     p.add_argument(
+        "--orchestrator-revision",
+        type=str,
+        default=None,
+        help="40-character parent repository commit that dispatched this run",
+    )
+    p.add_argument(
         "--results-root",
         type=Path,
         default=RESULTS_ROOT,
@@ -542,6 +566,11 @@ def main() -> None:
         help="directory containing or receiving deterministic split-index JSON",
     )
     args = p.parse_args()
+
+    if args.orchestrator_revision is not None and not re.fullmatch(
+        r"[0-9a-f]{40}", args.orchestrator_revision
+    ):
+        p.error("--orchestrator-revision must be a lowercase 40-character Git commit SHA")
 
     # Results and protocol splits can live in a separate consumer checkout while
     # the executable source and feature cache remain rooted in this submodule.
@@ -604,6 +633,7 @@ def main() -> None:
                 force=args.force,
                 verbose=not args.quiet,
                 allow_legacy_cache=args.allow_legacy_cache,
+                orchestrator_revision=args.orchestrator_revision,
             )
         return
 
@@ -653,6 +683,7 @@ def main() -> None:
         extra_overrides=extra,
         tag=args.tag,
         allow_legacy_cache=args.allow_legacy_cache,
+        orchestrator_revision=args.orchestrator_revision,
     )
 
 

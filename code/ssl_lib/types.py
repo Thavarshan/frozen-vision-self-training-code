@@ -102,6 +102,7 @@ class ProvenanceManifest(TypedDict, total=False):
     unlabeled_indices_sha256: str
     source: dict[str, object]
     environment: dict[str, object]
+    workflow_context: dict[str, str]
 
 
 class ProvenanceRecord(TypedDict):

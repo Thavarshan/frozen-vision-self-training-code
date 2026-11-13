@@ -42,6 +42,8 @@ class SyntheticManifest(TypedDict, total=False):
     base_config: str
     tag: str
     seed: int
+    source: dict[str, object]
+    workflow_context: dict[str, str]
 
 
 class SyntheticProvenance(TypedDict):
@@ -185,6 +187,11 @@ def _result_record() -> SyntheticRecord:
         "labels_per_class": 4,
         "tag": "smoke",
         "seed": 42,
+        "source": {"git_revision": "b" * 40},
+        "workflow_context": {
+            "parent_repository_revision": "a" * 40,
+            "implementation_repository_revision": "b" * 40,
+        },
     }
     return {
         "tag": manifest["tag"],
@@ -220,6 +227,28 @@ def test_collector_validates_and_does_not_overwrite_results(tmp_path: Path) -> N
     destination = project / "results/cifar10/dinov2_vitb14/n4/smoke_s42.json"
     assert destination.read_text() == artifact.read_text()
     assert merge_artifacts(source, project) == 0
+
+    assert (
+        merge_artifacts(
+            source,
+            project,
+            expected_implementation_revision="b" * 40,
+            expected_parent_revision="a" * 40,
+        )
+        == 0
+    )
+    with pytest.raises(ValueError, match="implementation revision"):
+        merge_artifacts(
+            source,
+            tmp_path / "other-repo",
+            expected_implementation_revision="c" * 40,
+        )
+    with pytest.raises(ValueError, match="research repository revision"):
+        merge_artifacts(
+            source,
+            tmp_path / "other-repo",
+            expected_parent_revision="d" * 40,
+        )
 
     destination.write_text("different content")
     with pytest.raises(FileExistsError, match="review and choose a new tag"):
