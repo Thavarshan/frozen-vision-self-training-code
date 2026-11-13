@@ -27,7 +27,13 @@ import torch
 
 from .backbones import BACKBONES, TRANSFORM_DESC, load_backbone
 from .datasets import get_dataset, load_pil
-from .provenance import atomic_json, canonical_hash, digest_file, source_identity
+from .provenance import (
+    atomic_json,
+    canonical_hash,
+    digest_file,
+    source_identity,
+    workflow_context_identity,
+)
 from .types import (
     BackboneName,
     CacheValidation,
@@ -39,6 +45,7 @@ from .types import (
     ImageTransform,
     IntArray,
     ModelProvenance,
+    WorkflowContext,
 )
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
@@ -198,6 +205,7 @@ def write_cache(
     *,
     model_provenance: ModelProvenance,
     extraction_device: torch.device,
+    workflow_context: WorkflowContext | None = None,
 ) -> Path:
     """Write feature arrays and a checksum manifest to the canonical cache.
 
@@ -211,6 +219,8 @@ def write_cache(
         class_names: Ordered class-name list corresponding to integer labels.
         model_provenance: Descriptor and hash returned by the loaded model.
         extraction_device: Device used to compute the embeddings.
+        workflow_context: Optional parent and implementation revisions for
+            workflow-dispatched cache creation.
 
     Returns:
         Directory containing the two NPZ files and metadata JSON.
@@ -224,6 +234,7 @@ def write_cache(
         Both splits are validated before any files are replaced. The metadata
         records array checksums, label identities, software versions, source
         identity, and loaded-model state hash for later integrity validation.
+        Workflow context is additive and omitted for ordinary local extraction.
     """
     out = cache_dir(dataset, backbone)
     class_names = list(class_names)
@@ -298,6 +309,8 @@ def write_cache(
         },
         "source": source_identity(),
     }
+    if workflow_context is not None:
+        meta["workflow_context"] = dict(workflow_context)
     atomic_json(out / "meta.json", meta)
     return out
 
@@ -399,6 +412,24 @@ def validate_cache(
                 raise ValueError("class_names contains duplicates")
             if meta.get("num_classes") != len(class_names):
                 raise ValueError("class metadata count mismatch")
+            if "workflow_context" in meta:
+                context = _json_object(meta.get("workflow_context"), "workflow context")
+                parent_revision = context.get("parent_repository_revision")
+                implementation_revision = context.get("implementation_repository_revision")
+                if not isinstance(parent_revision, str) or not isinstance(
+                    implementation_revision, str
+                ):
+                    raise ValueError("workflow context revisions must be strings")
+                expected_context = workflow_context_identity(
+                    parent_revision, implementation_revision
+                )
+                if context != expected_context:
+                    raise ValueError("workflow context contains unexpected fields")
+                source = _json_object(meta.get("source"), "source metadata")
+                if source.get("git_revision") != implementation_revision:
+                    raise ValueError(
+                        "workflow implementation revision differs from cache source revision"
+                    )
 
         for split, path in files.items():
             splits_value = meta.get("splits", {})

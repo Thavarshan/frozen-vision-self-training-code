@@ -16,6 +16,7 @@ Notes:
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -28,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ssl_lib.backbones import BACKBONES, load_backbone  # noqa: E402
 from ssl_lib.datasets import get_dataset, load_pil  # noqa: E402
 from ssl_lib.extract import DATASETS, write_cache  # noqa: E402
-from ssl_lib.provenance import source_identity  # noqa: E402
+from ssl_lib.provenance import source_identity, workflow_context_identity  # noqa: E402
 from ssl_lib.types import (
     BackboneName,
     DatasetBundle,
@@ -36,6 +37,7 @@ from ssl_lib.types import (
     FloatArray,
     IntArray,
     ModelProvenance,
+    WorkflowContext,
 )
 
 
@@ -53,6 +55,7 @@ class ExtractOptions(NamedTuple):
     num_shards: int
     batch_size: int
     out: Path
+    orchestrator_revision: str | None = None
 
 
 class CombineOptions(NamedTuple):
@@ -66,6 +69,7 @@ class CombineOptions(NamedTuple):
     dataset: DatasetName
     backbone: BackboneName
     combine: Path
+    orchestrator_revision: str | None = None
 
 
 class ShardArrays(NamedTuple):
@@ -180,6 +184,13 @@ def extract(options: ExtractOptions) -> None:
         options.backbone, torch.device("cpu"), with_provenance=True
     )
     source = source_identity()
+    if options.orchestrator_revision is not None:
+        implementation_revision = source.get("git_revision")
+        if not isinstance(implementation_revision, str):
+            raise ValueError("workflow provenance requires a checked-out implementation revision")
+        source["workflow_context"] = workflow_context_identity(
+            options.orchestrator_revision, implementation_revision
+        )
     out = options.out
     out.mkdir(parents=True, exist_ok=True)
 
@@ -354,6 +365,16 @@ def combine(options: CombineOptions) -> Path:
         raise ValueError("shards lack shared model and source provenance")
     if model_provenance.get("manifest") is None:
         raise ValueError("shards lack a model provenance manifest")
+    workflow_context: WorkflowContext | None = None
+    if options.orchestrator_revision is not None:
+        implementation_revision = source.get("git_revision")
+        if not isinstance(implementation_revision, str):
+            raise ValueError("shards lack a checked-out implementation revision")
+        workflow_context = workflow_context_identity(
+            options.orchestrator_revision, implementation_revision
+        )
+        if source.get("workflow_context") != workflow_context:
+            raise ValueError("shard workflow context does not match requested repository revisions")
     model_provenance["shard_extraction_source"] = source
     out = write_cache(
         options.dataset,
@@ -365,6 +386,7 @@ def combine(options: CombineOptions) -> Path:
         data["class_names"],
         model_provenance=model_provenance,
         extraction_device=torch.device("cpu"),
+        workflow_context=workflow_context,
     )
     print(f"combined cache -> {out}")
     return out
@@ -393,6 +415,12 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--out", type=Path, default=Path("/tmp/shards"))
     parser.add_argument(
+        "--orchestrator-revision",
+        type=str,
+        default=None,
+        help="40-character parent repository commit that dispatched this operation",
+    )
+    parser.add_argument(
         "--combine",
         type=Path,
         default=None,
@@ -403,15 +431,25 @@ def main() -> None:
         parser.error("--shard must be in [0, --num-shards)")
     if args.batch_size < 1:
         parser.error("--batch-size must be positive")
+    if args.orchestrator_revision is not None and not re.fullmatch(
+        r"[0-9a-f]{40}", args.orchestrator_revision
+    ):
+        parser.error("--orchestrator-revision must be a lowercase 40-character Git commit SHA")
     # argparse choices are the runtime validation boundary for both Literal IDs.
     dataset = cast(DatasetName, args.dataset)
     backbone = cast(BackboneName, args.backbone)
     if args.combine:
-        combine(CombineOptions(dataset, backbone, args.combine))
+        combine(CombineOptions(dataset, backbone, args.combine, args.orchestrator_revision))
     else:
         extract(
             ExtractOptions(
-                dataset, backbone, args.shard, args.num_shards, args.batch_size, args.out
+                dataset,
+                backbone,
+                args.shard,
+                args.num_shards,
+                args.batch_size,
+                args.out,
+                args.orchestrator_revision,
             )
         )
 

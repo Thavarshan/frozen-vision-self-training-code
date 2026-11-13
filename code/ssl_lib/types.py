@@ -102,7 +102,20 @@ class ProvenanceManifest(TypedDict, total=False):
     unlabeled_indices_sha256: str
     source: dict[str, object]
     environment: dict[str, object]
-    workflow_context: dict[str, str]
+    workflow_context: WorkflowContext
+
+
+class WorkflowContext(TypedDict):
+    """Identify the exact research workflow and implementation revisions.
+
+    Notes:
+        The parent revision identifies the private workflow that initiated an
+        operation. The implementation revision identifies the pinned source
+        checkout that produced its cache or training result.
+    """
+
+    parent_repository_revision: str
+    implementation_repository_revision: str
 
 
 class ProvenanceRecord(TypedDict):

@@ -16,7 +16,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "code"))
 from run_experiment import _coerce_override, result_path, validate_config
 from ssl_lib.backbones import model_state_sha256
 from ssl_lib.configs import DEFAULTS
-from ssl_lib.provenance import atomic_json, canonical_hash, check_resume
+from ssl_lib.provenance import (
+    atomic_json,
+    canonical_hash,
+    check_resume,
+    workflow_context_identity,
+)
 
 
 def test_canonical_hash_is_order_independent_and_rejects_nan() -> None:
@@ -58,6 +63,27 @@ def test_resume_requires_exact_provenance(tmp_path: Path) -> None:
     path.write_text(json.dumps({"test_acc": 50.0}))
     with pytest.raises(ValueError, match="Historical result"):
         check_resume(path, manifest)
+
+
+def test_workflow_context_requires_full_lowercase_revisions() -> None:
+    """Bind workflow provenance only to complete immutable Git revisions.
+
+    Returns:
+        ``None`` after accepting valid SHAs and rejecting ambiguous revisions.
+
+    Notes:
+        Full lowercase hashes make workflow and implementation identity
+        machine-checkable instead of relying on mutable branch labels.
+    """
+    context = workflow_context_identity("a" * 40, "b" * 40)
+    assert context == {
+        "parent_repository_revision": "a" * 40,
+        "implementation_repository_revision": "b" * 40,
+    }
+    with pytest.raises(ValueError, match="parent revision"):
+        workflow_context_identity("main", "b" * 40)
+    with pytest.raises(ValueError, match="implementation revision"):
+        workflow_context_identity("a" * 40, "B" * 40)
 
 
 def test_model_state_fingerprint_changes_with_weights() -> None:

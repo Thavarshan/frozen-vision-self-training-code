@@ -18,7 +18,7 @@ sys.path.insert(0, str(CODE))
 from ci_collect import merge_artifacts  # noqa: E402
 from ci_matrix import parse_cells, write_github_outputs  # noqa: E402
 from ci_stage_results import stage_results, stage_tagged_results, suffixed_tag  # noqa: E402
-from ssl_lib.provenance import canonical_hash  # noqa: E402
+from ssl_lib.provenance import canonical_hash, workflow_context_identity  # noqa: E402
 from ssl_lib.types import (  # noqa: E402
     BackboneName,
     ConfigName,
@@ -475,13 +475,19 @@ def test_train_grid_stages_only_a_canonical_tag_with_matching_provenance(
         )
 
 
-def _create_shards(directory: Path, starts: list[int], ends: list[int]) -> None:
+def _create_shards(
+    directory: Path,
+    starts: list[int],
+    ends: list[int],
+    parent_revision: str | None = None,
+) -> None:
     """Write small synthetic, checksummed feature shards for each split.
 
     Args:
         directory: Temporary folder receiving shard NPZ and metadata files.
         starts: Inclusive first sample index of each contiguous shard.
         ends: Exclusive final sample index of each contiguous shard.
+        parent_revision: Optional synthetic research-workflow commit to record.
 
     Returns:
         ``None`` after all requested train and test shard pairs are written.
@@ -505,6 +511,9 @@ def _create_shards(directory: Path, starts: list[int], ends: list[int]) -> None:
     for split in ("train", "test"):
         for shard, (lo, hi) in enumerate(zip(starts, ends)):
             features = np.full((hi - lo, 768), shard, dtype=np.float32)
+            source: dict[str, object] = {"revision": "synthetic", "git_revision": "b" * 40}
+            if parent_revision is not None:
+                source["workflow_context"] = workflow_context_identity(parent_revision, "b" * 40)
             extract_shard._atomic_shard(
                 directory / f"{split}_shard{shard:03d}.npz",
                 features=features,
@@ -512,7 +521,7 @@ def _create_shards(directory: Path, starts: list[int], ends: list[int]) -> None:
                 lo=lo,
                 hi=hi,
                 model_provenance=model,
-                source={"revision": "synthetic"},
+                source=source,
             )
 
 
@@ -536,17 +545,54 @@ def test_combine_shards_requires_exact_coverage_and_writes_cache(
     from ssl_lib import extract
 
     shards = tmp_path / "shards"
-    _create_shards(shards, [0, 2], [2, 4])
+    parent_revision = "a" * 40
+    _create_shards(shards, [0, 2], [2, 4], parent_revision)
     monkeypatch.setattr(extract_shard, "get_dataset", _synthetic_dataset)
     monkeypatch.setattr(extract, "FEATURES_ROOT", tmp_path / "features")
+    monkeypatch.setattr(
+        extract,
+        "source_identity",
+        lambda: {"git_revision": "b" * 40, "working_tree_dirty": False},
+    )
     from extract_shard import CombineOptions
 
-    extract_shard.combine(CombineOptions("cifar10", "dinov2_vitb14", shards))
+    extract_shard.combine(CombineOptions("cifar10", "dinov2_vitb14", shards, parent_revision))
 
     cache = extract.validate_cache("cifar10", "dinov2_vitb14")
     assert cache["legacy"] is False
+    assert cache["meta"]["workflow_context"] == {
+        "parent_repository_revision": parent_revision,
+        "implementation_repository_revision": "b" * 40,
+    }
     loaded = extract.load_features("cifar10", "dinov2_vitb14")
     assert loaded["X_train"].shape == (4, 768)
+
+
+def test_combine_shards_rejects_a_different_workflow_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject shards created for a different parent workflow commit.
+
+    Args:
+        tmp_path: Isolated temporary directory for synthetic shard files.
+        monkeypatch: Pytest fixture replacing dataset loading with local labels.
+
+    Returns:
+        ``None`` after the mismatched workflow context raises before cache write.
+
+    Notes:
+        The expected parent revision models the caller's checked-out workflow;
+        each shard records a different synthetic parent revision.
+    """
+    import extract_shard
+
+    shards = tmp_path / "shards"
+    _create_shards(shards, [0, 2], [2, 4], "c" * 40)
+    monkeypatch.setattr(extract_shard, "get_dataset", _synthetic_dataset)
+    from extract_shard import CombineOptions
+
+    with pytest.raises(ValueError, match="workflow context"):
+        extract_shard.combine(CombineOptions("cifar10", "dinov2_vitb14", shards, "a" * 40))
 
 
 def test_combine_shards_rejects_coverage_gap(

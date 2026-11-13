@@ -10,11 +10,44 @@ import importlib.metadata
 import json
 import os
 import platform
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 
+from .types import WorkflowContext
+
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
+GIT_REVISION_PATTERN: re.Pattern[str] = re.compile(r"^[0-9a-f]{40}$")
+
+
+def workflow_context_identity(
+    parent_revision: str, implementation_revision: str
+) -> WorkflowContext:
+    """Validate and pair the revisions that identify one workflow operation.
+
+    Args:
+        parent_revision: Full lowercase Git SHA of the research repository.
+        implementation_revision: Full lowercase Git SHA of the code checkout.
+
+    Returns:
+        A typed context mapping suitable for JSON provenance records.
+
+    Raises:
+        ValueError: If either value is not a full lowercase 40-character SHA.
+
+    Notes:
+        Both values are supplied by checkout or orchestration boundaries. A
+        short SHA or branch name cannot prove that a run used the pinned code.
+    """
+    if not GIT_REVISION_PATTERN.fullmatch(parent_revision):
+        raise ValueError("parent revision must be a lowercase 40-character Git commit SHA")
+    if not GIT_REVISION_PATTERN.fullmatch(implementation_revision):
+        raise ValueError("implementation revision must be a lowercase 40-character Git commit SHA")
+    return {
+        "parent_repository_revision": parent_revision,
+        "implementation_repository_revision": implementation_revision,
+    }
 
 
 def digest_file(path: Path) -> str:
