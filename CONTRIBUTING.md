@@ -83,3 +83,12 @@ git commit -m "chore: update implementation submodule"
 
 Never point the research repository at a moving branch. A commit that has not
 been pushed to the implementation remote cannot be fetched by GitHub Actions.
+
+## Changelog and release metadata
+
+Add user-visible changes to the Unreleased section of CHANGELOG.md. Before a
+release, create a dated version section and synchronize pyproject.toml,
+CITATION.cff, and codemeta.json. Python package prerelease versions use PEP 440
+spelling (for example, 0.1.0rc2); citation and Git tags use 0.1.0-rc.2 and
+v0.1.0-rc.2 respectively. Publish a GitHub release with reviewed notes after CI
+passes. Keep existing release tags immutable.

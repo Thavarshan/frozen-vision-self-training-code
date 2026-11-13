@@ -87,3 +87,11 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing the implementation.
 This repository uses strict type checking, typed array aliases, and multiline
 Google-style docstrings. Training outputs and caches must remain generated
 artifacts, not source changes.
+
+## Releases and software metadata
+
+See [CHANGELOG.md](CHANGELOG.md) for version history and the repository's
+[releases](https://github.com/Thavarshan/frozen-vision-self-training-code/releases)
+for source archives and release notes. Software metadata is maintained in
+[pyproject.toml](pyproject.toml), [CITATION.cff](CITATION.cff), and
+[codemeta.json](codemeta.json). The [NOTICE](NOTICE) records project attribution.

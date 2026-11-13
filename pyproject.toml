@@ -1,7 +1,21 @@
 [project]
 name = "frozen-vision-self-training"
-version = "0.1.0"
+version = "0.1.0rc2"
 description = "Maintained implementation for frozen-feature self-training experiments"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
+authors = [
+  { name = "Bamini Thayananthajothy" },
+  { name = "Amirthalingam Ramanan" },
+]
+keywords = ["self-training", "semi-supervised-learning", "frozen-features", "computer-vision", "reproducibility"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 requires-python = ">=3.10.12,<3.14"
 dependencies = [
   "matplotlib>=3.8.0",
@@ -13,6 +27,13 @@ dependencies = [
   "torchvision>=0.16.0",
   "tqdm>=4.66.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/Thavarshan/frozen-vision-self-training-code"
+Documentation = "https://github.com/Thavarshan/frozen-vision-self-training-code/tree/main/docs/training"
+Issues = "https://github.com/Thavarshan/frozen-vision-self-training-code/issues"
+Changelog = "https://github.com/Thavarshan/frozen-vision-self-training-code/blob/main/CHANGELOG.md"
+Releases = "https://github.com/Thavarshan/frozen-vision-self-training-code/releases"
 
 [project.optional-dependencies]
 clip = ["open_clip_torch>=2.24.0"]

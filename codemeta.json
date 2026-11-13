@@ -1,0 +1,33 @@
+{
+  "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
+  "@type": "SoftwareSourceCode",
+  "name": "Frozen Vision Self-Training Implementation",
+  "version": "0.1.0-rc.2",
+  "description": "Maintained implementation for feature extraction, frozen-feature self-training, cache integrity, and experiment provenance.",
+  "codeRepository": "https://github.com/Thavarshan/frozen-vision-self-training-code",
+  "license": "https://spdx.org/licenses/Apache-2.0.html",
+  "dateModified": "2026-11-14",
+  "datePublished": "2026-11-14",
+  "programmingLanguage": "Python",
+  "runtimePlatform": "Python >=3.10.12,<3.14",
+  "author": [
+    {
+      "@type": "Person",
+      "givenName": "Bamini",
+      "familyName": "Thayananthajothy"
+    },
+    {
+      "@type": "Person",
+      "givenName": "Amirthalingam",
+      "familyName": "Ramanan"
+    }
+  ],
+  "keywords": [
+    "self-training",
+    "semi-supervised learning",
+    "frozen vision features",
+    "reproducibility"
+  ],
+  "issueTracker": "https://github.com/Thavarshan/frozen-vision-self-training-code/issues",
+  "releaseNotes": "https://github.com/Thavarshan/frozen-vision-self-training-code/blob/v0.1.0-rc.2/CHANGELOG.md"
+}

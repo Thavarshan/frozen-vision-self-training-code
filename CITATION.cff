@@ -7,6 +7,17 @@ authors:
     given-names: Bamini
   - given-names: Amirthalingam
     family-names: Ramanan
-version: "0.1.0-rc.1"
+version: "0.1.0-rc.2"
 repository-code: "https://github.com/Thavarshan/frozen-vision-self-training-code"
 license: "Apache-2.0"
+date-released: "2026-11-14"
+url: "https://github.com/Thavarshan/frozen-vision-self-training-code"
+keywords:
+  - self-training
+  - semi-supervised learning
+  - frozen vision features
+  - reproducible research
+abstract: >-
+  Maintained Python implementation for feature extraction, classifier training
+  on frozen vision embeddings, cache validation, and experiment provenance.
+  Includes synthetic examples, tests, and practical training documentation.
