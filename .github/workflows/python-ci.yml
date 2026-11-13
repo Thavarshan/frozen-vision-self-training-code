@@ -8,6 +8,8 @@ on:
       - "code/**/*.json"
       - "tests/**/*.py"
       - "examples/**/*.py"
+      - "**/*.sh"
+      - "**/*.lua"
       - "docs/training/**/*.md"
       - "pyproject.toml"
       - "uv.lock"
@@ -21,7 +23,8 @@ on:
       - "THIRD_PARTY_NOTICES.md"
       - "ACKNOWLEDGMENTS.md"
       - "README.md"
-      - ".github/workflows/python-ci.yml"
+      - ".github/actions/**"
+      - ".github/workflows/**"
   pull_request:
     branches: [main]
     paths:
@@ -29,6 +32,8 @@ on:
       - "code/**/*.json"
       - "tests/**/*.py"
       - "examples/**/*.py"
+      - "**/*.sh"
+      - "**/*.lua"
       - "docs/training/**/*.md"
       - "pyproject.toml"
       - "uv.lock"
@@ -42,7 +47,8 @@ on:
       - "THIRD_PARTY_NOTICES.md"
       - "ACKNOWLEDGMENTS.md"
       - "README.md"
-      - ".github/workflows/python-ci.yml"
+      - ".github/actions/**"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
