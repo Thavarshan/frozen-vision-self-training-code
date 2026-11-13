@@ -104,16 +104,20 @@ jobs:
 
   shell-helper-checks:
     name: Shell and Lua helper checks
-    if: ${{ hashFiles('**/*.sh', '**/*.lua') != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - name: Install static checkers
+        if: ${{ hashFiles('**/*.sh', '**/*.lua') != '' }}
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck lua5.4
       - name: Check maintained helpers
+        if: ${{ hashFiles('**/*.sh', '**/*.lua') != '' }}
         shell: bash
         run: |
           set -euo pipefail
           while IFS= read -r -d '' path; do shellcheck "$path"; done < <(find . -type f -name '*.sh' -print0)
           while IFS= read -r -d '' path; do luac -p "$path"; done < <(find . -type f -name '*.lua' -print0)
+      - name: Confirm there are no shell or Lua helpers to check
+        if: ${{ hashFiles('**/*.sh', '**/*.lua') == '' }}
+        run: echo "No maintained shell or Lua helpers are included in this source export."
